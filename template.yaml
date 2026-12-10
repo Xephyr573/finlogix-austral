@@ -209,6 +209,7 @@ Resources:
     Properties:
       S3BucketName: !Ref TrailBucket
       IsLogging: true
+      IsMultiRegionTrail: true
       IncludeGlobalServiceEvents: true
       EnableLogFileValidation: true
 

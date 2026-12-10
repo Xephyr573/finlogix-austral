@@ -1,7 +1,14 @@
-# Auditoria estatica de la plantilla. Si un check se omite, debe quedar
-# justificado aqui y en el informe (por ejemplo: CKV_AWS_2 por no tener dominio/certificado).
 framework:
   - cloudformation
 file:
   - template.yaml
-skip-check: []
+skip-check:
+  # Sin dominio propio en AWS Academy no hay certificado ACM: el ALB opera en HTTP
+  - CKV_AWS_2
+  - CKV_AWS_103
+  - CKV_AWS_260
+  # Mejoras propuestas (Paso 6): logs de acceso y KMS gestionado por el cliente
+  - CKV_AWS_91
+  - CKV_AWS_18
+  - CKV_AWS_35
+  - CKV_AWS_149

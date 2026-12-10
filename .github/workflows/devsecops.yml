@@ -1,0 +1,107 @@
+name: DevSecOps
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  STACK_NAME: finlogix-stack
+
+jobs:
+  # Security Gate 1: secretos en el repositorio
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Security Gate 2: auditoria estatica de la plantilla CloudFormation
+  checkov:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: bridgecrewio/checkov-action@v12
+        with:
+          config_file: .checkov.yaml
+          soft_fail: false
+
+  # Security Gate 3: vulnerabilidades CRITICAL en las imagenes construidas
+  build-scan-push:
+    needs: [gitleaks, checkov]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Nombre de imagenes (minusculas)
+        run: |
+          echo "BACKEND_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/logixpay-api:${GITHUB_SHA}" >> "$GITHUB_ENV"
+          echo "FRONTEND_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/logixportal:${GITHUB_SHA}" >> "$GITHUB_ENV"
+
+      - name: Construir imagenes
+        run: |
+          docker build -t "$BACKEND_IMAGE" ./backend
+          docker build -t "$FRONTEND_IMAGE" ./frontend
+
+      - name: Trivy - backend
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.BACKEND_IMAGE }}
+          severity: CRITICAL
+          exit-code: '1'
+
+      - name: Trivy - frontend
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.FRONTEND_IMAGE }}
+          severity: CRITICAL
+          exit-code: '1'
+
+      - name: Publicar imagenes en GHCR (solo rama main)
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker push "$BACKEND_IMAGE"
+          docker push "$FRONTEND_IMAGE"
+
+  # Despliegue en AWS (solo si pasaron los 3 gates)
+  deploy:
+    needs: build-scan-push
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Desplegar stack de CloudFormation
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          aws cloudformation deploy \
+            --template-file template.yaml \
+            --stack-name "$STACK_NAME" \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              FrontendImage="ghcr.io/${OWNER}/logixportal:${GITHUB_SHA}" \
+              BackendImage="ghcr.io/${OWNER}/logixpay-api:${GITHUB_SHA}"
+
+      - name: Mostrar DNS del balanceador
+        run: |
+          aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
+            --query "Stacks[0].Outputs[?OutputKey=='AlbDns'].OutputValue" --output text

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LogixPortal - FinLogix Austral</title>
+  <style>
+    body { font-family: Arial, Calibri, sans-serif; margin: 0; background: #f4f6f8; color: #1c2733; }
+    header { background: #0b3a6f; color: #fff; padding: 16px 24px; }
+    main { max-width: 760px; margin: 24px auto; padding: 0 16px; }
+    .card { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+    input { padding: 8px; margin: 4px 8px 8px 0; border: 1px solid #b8c2cc; border-radius: 4px; }
+    button { padding: 8px 14px; background: #0b3a6f; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e1e6eb; }
+    #msg { margin-top: 8px; font-size: 14px; }
+    .ok { color: #1a7f37; } .err { color: #b42318; }
+  </style>
+</head>
+<body>
+  <header><h1>LogixPortal</h1><div>FinLogix Austral SpA - Liquidaciones y trazabilidad de carga</div></header>
+  <main>
+    <div class="card">
+      <h2>Estado del servicio</h2>
+      <button id="btnHealth">Verificar API</button>
+      <span id="health"></span>
+    </div>
+    <div class="card">
+      <h2>Iniciar sesi&oacute;n</h2>
+      <input id="user" placeholder="Usuario" autocomplete="username">
+      <input id="pass" type="password" placeholder="Contrase&ntilde;a" autocomplete="current-password">
+      <button id="btnLogin">Ingresar</button>
+      <div id="msg"></div>
+    </div>
+    <div class="card">
+      <h2>Liquidaciones</h2>
+      <button id="btnLiq">Consultar liquidaciones</button>
+      <div id="tabla"></div>
+    </div>
+  </main>
+  <script>
+    let token = null;
+    const $ = (id) => document.getElementById(id);
+
+    $('btnHealth').onclick = async () => {
+      try {
+        const r = await fetch('/health');
+        const j = await r.json();
+        $('health').textContent = ' API: ' + j.status;
+        $('health').className = 'ok';
+      } catch (e) {
+        $('health').textContent = ' API no disponible';
+        $('health').className = 'err';
+      }
+    };
+
+    $('btnLogin').onclick = async () => {
+      try {
+        const r = await fetch('/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: $('user').value, password: $('pass').value }),
+        });
+        const j = await r.json();
+        if (!r.ok) throw new Error(j.error || 'Error de autenticacion');
+        token = j.accessToken;
+        $('msg').textContent = 'Sesion iniciada correctamente';
+        $('msg').className = 'ok';
+      } catch (e) {
+        token = null;
+        $('msg').textContent = e.message;
+        $('msg').className = 'err';
+      }
+    };
+
+    $('btnLiq').onclick = async () => {
+      const r = await fetch('/api/v1/liquidaciones', {
+        headers: token ? { Authorization: 'Bearer ' + token } : {},
+      });
+      if (!r.ok) {
+        $('tabla').innerHTML = '<p class="err">Acceso denegado (' + r.status + '). Inicie sesion primero.</p>';
+        return;
+      }
+      const datos = await r.json();
+      let html = '<table><tr><th>ID</th><th>Guia</th><th>Transportista</th><th>Monto</th><th>Estado</th></tr>';
+      for (const d of datos) {
+        html += '<tr><td>' + d.id + '</td><td>' + d.guia + '</td><td>' + d.transportista +
+                '</td><td>$' + d.monto.toLocaleString('es-CL') + '</td><td>' + d.estado + '</td></tr>';
+      }
+      $('tabla').innerHTML = html + '</table>';
+    };
+  </script>
+</body>
+</html>

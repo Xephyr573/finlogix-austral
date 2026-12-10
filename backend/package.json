@@ -1,0 +1,12 @@
+{
+  "name": "logixpay-api",
+  "version": "1.0.0",
+  "description": "LogixPay-API - FinLogix Austral",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.700.0",
+    "aws-jwt-verify": "^4.0.1",
+    "express": "^4.21.0"
+  }
+}

@@ -1,0 +1,7 @@
+# Auditoria estatica de la plantilla. Si un check se omite, debe quedar
+# justificado aqui y en el informe (por ejemplo: CKV_AWS_2 por no tener dominio/certificado).
+framework:
+  - cloudformation
+file:
+  - template.yaml
+skip-check: []

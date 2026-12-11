@@ -99,6 +99,8 @@ Resources:
       SecurityGroupIngress:
         - {IpProtocol: tcp, FromPort: 8080, ToPort: 8080, SourceSecurityGroupId: !Ref AlbSecurityGroup, Description: Frontend desde ALB}
         - {IpProtocol: tcp, FromPort: 3000, ToPort: 3000, SourceSecurityGroupId: !Ref AlbSecurityGroup, Description: Backend desde ALB}
+        - {IpProtocol: tcp , FromPort: 22, ToPort: 22, CidrIp: 0.0.0.0/0,
+        Description: prueba}
 
   # ---------------- SECRETOS ----------------
   AppSecret:
